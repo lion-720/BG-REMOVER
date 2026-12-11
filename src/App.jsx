@@ -45,7 +45,7 @@ export default function App(){
    const im=new Image();im.src=cut||src;await new Promise((a,b)=>{im.onload=a;im.onerror=b})
    const ow=Math.max(1,Math.round(Number(w))),oh=Math.max(1,Math.round(Number(h))),c=canvas.current;c.width=ow;c.height=oh
    const ctx=c.getContext('2d',{alpha:true});if(bg!=='transparent'){ctx.fillStyle=bg;ctx.fillRect(0,0,ow,oh)}else ctx.clearRect(0,0,ow,oh)
-   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(im,0,0,im.naturalWidth,im.naturalHeight,0,0,ow,oh)
+   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';const sx=cut?0:Math.round(crop.x*im.naturalWidth),sy=cut?0:Math.round(crop.y*im.naturalHeight),sw=cut?im.naturalWidth:Math.max(1,Math.round(crop.w*im.naturalWidth)),sh=cut?im.naturalHeight:Math.max(1,Math.round(crop.h*im.naturalHeight));ctx.drawImage(im,sx,sy,sw,sh,0,0,ow,oh)
    let q=quality/100,blob=await new Promise(r=>c.toBlob(r,format,q));const max=Number(limit)
    if(max>0&&format!=='image/png')while(blob&&blob.size>max*1024&&q>.35){q=Math.max(.35,q-.05);blob=await new Promise(r=>c.toBlob(r,format,q))}
    if(!blob)throw Error('Export failed');setResult(URL.createObjectURL(blob));setStatus(`Ready: ${ow} × ${oh}px · ${Math.round(blob.size/1024)} KB${max>0&&blob.size>max*1024?' · target size not reached':''}`)
