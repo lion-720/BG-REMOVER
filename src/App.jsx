@@ -29,9 +29,36 @@ export default function App(){
   const r=stage.current.getBoundingClientRect()
   return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))}
  }
- function startCrop(e){if(busy||cut)return;e.preventDefault();stage.current.setPointerCapture(e.pointerId);const p=point(e);drag.current=p;setCrop({x:p.x,y:p.y,w:0,h:0});setDrawing(true);setResult('')}
- function moveCrop(e){if(!drawing||!drag.current)return;const p=point(e),a=drag.current;setCrop({x:Math.min(a.x,p.x),y:Math.min(a.y,p.y),w:Math.abs(p.x-a.x),h:Math.abs(p.y-a.y)})}
- function endCrop(){if(!drawing)return;setDrawing(false);drag.current=null;setCrop(c=>c.w<.015||c.h<.015?fullCrop:c);setStatus('Crop selected. Drag again to change it.')}
+ function startCrop(e){
+  if(busy||cut)return
+  const handle=e.target.closest('[data-handle]')?.dataset.handle
+  const inside=e.target.closest('.crop-selection')
+  e.preventDefault()
+  stage.current.setPointerCapture(e.pointerId)
+  const p=point(e)
+  drag.current={start:p,initial:{...crop},mode:handle?'resize':inside?'move':'draw',handle}
+  if(!inside&&!handle)setCrop({x:p.x,y:p.y,w:0,h:0})
+  setDrawing(true);setResult('')
+ }
+ function moveCrop(e){
+  if(!drawing||!drag.current)return
+  const p=point(e),d=drag.current,c=d.initial,dx=p.x-d.start.x,dy=p.y-d.start.y
+  if(d.mode==='draw'){setCrop({x:Math.min(d.start.x,p.x),y:Math.min(d.start.y,p.y),w:Math.abs(dx),h:Math.abs(dy)});return}
+  if(d.mode==='move'){setCrop({...c,x:Math.max(0,Math.min(1-c.w,c.x+dx)),y:Math.max(0,Math.min(1-c.h,c.y+dy))});return}
+  let left=c.x,top=c.y,right=c.x+c.w,bottom=c.y+c.h
+  if(d.handle.includes('w'))left=Math.max(0,Math.min(right-.02,left+dx))
+  if(d.handle.includes('e'))right=Math.max(left+.02,Math.min(1,right+dx))
+  if(d.handle.includes('n'))top=Math.max(0,Math.min(bottom-.02,top+dy))
+  if(d.handle.includes('s'))bottom=Math.max(top+.02,Math.min(1,bottom+dy))
+  setCrop({x:left,y:top,w:right-left,h:bottom-top})
+ }
+ function endCrop(){if(!drawing)return;setDrawing(false);drag.current=null;setCrop(c=>c.w<.015||c.h<.015?fullCrop:c);setStatus('Drag inside the crop to move it. Drag an edge or corner to resize it.')}
+ function nudgeCrop(e){
+  const delta={ArrowLeft:[-.003,0],ArrowRight:[.003,0],ArrowUp:[0,-.003],ArrowDown:[0,.003]}[e.key]
+  if(!delta||cut||busy)return
+  e.preventDefault();const step=e.shiftKey?3:1
+  setCrop(c=>({...c,x:Math.max(0,Math.min(1-c.w,c.x+delta[0]*step)),y:Math.max(0,Math.min(1-c.h,c.y+delta[1]*step))}))
+ }
  async function croppedBlob(){
   const im=new Image();im.src=src;await new Promise((a,b)=>{im.onload=a;im.onerror=b})
   const {x,y,w: cw,h: ch}=getSourceCrop(im.naturalWidth,im.naturalHeight)
