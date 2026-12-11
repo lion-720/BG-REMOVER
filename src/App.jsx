@@ -1,39 +1,38 @@
-import React, { useRef, useState } from 'react'
-import { removeBackground } from '@imgly/background-removal'
-import { Upload, Download, WandSparkles, ShieldCheck, Check, LoaderCircle, RotateCcw, Crop } from 'lucide-react'
+import React,{useRef,useState,useEffect} from 'react'
+import {removeBackground} from '@imgly/background-removal'
+import {Upload,Download,WandSparkles,ShieldCheck,Check,LoaderCircle,RotateCcw,Crop,Move,ZoomIn,ZoomOut} from 'lucide-react'
+import './style.css'
 const presets=[['PAN Photo',413,295],['Passport',413,531],['Square',600,600],['Custom',413,295]]
 const colors=[['White','#ffffff'],['Blue','#4c8fdc'],['Red','#d94747'],['Grey','#e8e9eb'],['Transparent','transparent']]
-const fullCrop={x:0,y:0,w:1,h:1}
+const ratios=[['Free',0],['Original',-1],['PAN 413:295',413/295],['Passport 413:531',413/531],['Square 1:1',1]]
+const full={x:0,y:0,w:1,h:1}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export default function App(){
- const input=useRef(null),canvas=useRef(null),stage=useRef(null),drag=useRef(null)
+ const input=useRef(null),canvas=useRef(null),stage=useRef(null),drag=useRef(null),srcRef=useRef('')
  const [file,setFile]=useState(null),[src,setSrc]=useState(''),[cut,setCut]=useState(''),[result,setResult]=useState('')
- const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[imageRatio,setImageRatio]=useState('3 / 4')
- const [preset,setPreset]=useState('PAN Photo'),[w,setW]=useState(413),[h,setH]=useState(295)
- const [bg,setBg]=useState('#ffffff'),[format,setFormat]=useState('image/jpeg'),[quality,setQuality]=useState(100),[limit,setLimit]=useState('')
- const [crop,setCrop]=useState(fullCrop),[drawing,setDrawing]=useState(false)
+ const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[imageRatio,setImageRatio]=useState(3/4),[dimensions,setDimensions]=useState({w:1000,h:1000})
+ const [preset,setPreset]=useState('PAN Photo'),[w,setW]=useState(413),[h,setH]=useState(295),[bg,setBg]=useState('#ffffff'),[format,setFormat]=useState('image/jpeg'),[quality,setQuality]=useState(95),[limit,setLimit]=useState('')
+ const [crop,setCrop]=useState(full),[drawing,setDrawing]=useState(false),[ratio,setRatio]=useState(413/295),[brightness,setBrightness]=useState(100),[contrast,setContrast]=useState(100),[zoom,setZoom]=useState(1),[mode,setMode]=useState('both')
+ const [cloudConfigured,setCloudConfigured]=useState(false)
+ useEffect(()=>{fetch('/api/status').then(r=>r.ok?r.json():null).then(d=>setCloudConfigured(!!d?.cloudConfigured)).catch(()=>{})},[])
+ function initialCrop(r,iw=dimensions.w,ih=dimensions.h){
+  if(!r||r===-1)return full
+  let cw=1,ch=1
+  if(iw/ih>r)cw=ih*r/iw;else ch=iw/(ih*r)
+  return{x:(1-cw)/2,y:(1-ch)/2,w:cw,h:ch}
+ }
  function load(f){
   if(!f||!f.type.startsWith('image/'))return
+  if(srcRef.current)URL.revokeObjectURL(srcRef.current)
   const url=URL.createObjectURL(f),im=new Image()
-  im.onload=()=>setImageRatio(`${im.naturalWidth} / ${im.naturalHeight}`)
-  im.src=url;setFile(f);setSrc(url);setCut('');setResult('');setCrop(fullCrop)
-  setStatus('Drag on the photo to select the exact crop area.')
+  im.onload=()=>{const iw=im.naturalWidth,ih=im.naturalHeight;setDimensions({w:iw,h:ih});setImageRatio(iw/ih);setCrop(initialCrop(ratio,iw,ih))}
+  im.src=url;srcRef.current=url;setFile(f);setSrc(url);setCut('');setResult('');setZoom(1);setStatus('Adjust the crop frame, then remove the background or prepare the photo.')
  }
- function getSourceCrop(iw,ih){
-  const x=Math.max(0,Math.round(crop.x*iw)),y=Math.max(0,Math.round(crop.y*ih))
-  const cw=Math.max(1,Math.min(iw-x,Math.round(crop.w*iw))),ch=Math.max(1,Math.min(ih-y,Math.round(crop.h*ih)))
-  return {x,y,w:cw,h:ch}
- }
- function point(e){
-  const r=stage.current.getBoundingClientRect()
-  return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))}
- }
+ function point(e){const r=stage.current.getBoundingClientRect();return{x:clamp((e.clientX-r.left)/r.width,0,1),y:clamp((e.clientY-r.top)/r.height,0,1)}}
  function startCrop(e){
   if(busy||cut)return
-  const handle=e.target.closest('[data-handle]')?.dataset.handle
-  const inside=e.target.closest('.crop-selection')
-  e.preventDefault()
-  stage.current.setPointerCapture(e.pointerId)
-  const p=point(e)
+  const handle=e.target.closest('[data-handle]')?.dataset.handle,inside=e.target.closest('.crop-selection')
+  e.preventDefault();stage.current.setPointerCapture(e.pointerId);const p=point(e)
   drag.current={start:p,initial:{...crop},mode:handle?'resize':inside?'move':'draw',handle}
   if(!inside&&!handle)setCrop({x:p.x,y:p.y,w:0,h:0})
   setDrawing(true);setResult('')
@@ -41,67 +40,81 @@ export default function App(){
  function moveCrop(e){
   if(!drawing||!drag.current)return
   const p=point(e),d=drag.current,c=d.initial,dx=p.x-d.start.x,dy=p.y-d.start.y
-  if(d.mode==='draw'){setCrop({x:Math.min(d.start.x,p.x),y:Math.min(d.start.y,p.y),w:Math.abs(dx),h:Math.abs(dy)});return}
-  if(d.mode==='move'){setCrop({...c,x:Math.max(0,Math.min(1-c.w,c.x+dx)),y:Math.max(0,Math.min(1-c.h,c.y+dy))});return}
-  let left=c.x,top=c.y,right=c.x+c.w,bottom=c.y+c.h
-  if(d.handle.includes('w'))left=Math.max(0,Math.min(right-.02,left+dx))
-  if(d.handle.includes('e'))right=Math.max(left+.02,Math.min(1,right+dx))
-  if(d.handle.includes('n'))top=Math.max(0,Math.min(bottom-.02,top+dy))
-  if(d.handle.includes('s'))bottom=Math.max(top+.02,Math.min(1,bottom+dy))
-  setCrop({x:left,y:top,w:right-left,h:bottom-top})
+  if(d.mode==='draw'){
+   let x=Math.min(d.start.x,p.x),y=Math.min(d.start.y,p.y),cw=Math.abs(dx),ch=Math.abs(dy)
+   if(ratio>0){const targetH=cw*dimensions.w/(ratio*dimensions.h);if(targetH>ch)cw=ch*ratio*dimensions.h/dimensions.w;else ch=targetH;if(p.x<d.start.x)x=d.start.x-cw;if(p.y<d.start.y)y=d.start.y-ch}
+   setCrop({x:clamp(x,0,1),y:clamp(y,0,1),w:clamp(cw,0,1-x),h:clamp(ch,0,1-y)});return
+  }
+  if(d.mode==='move'){setCrop({...c,x:clamp(c.x+dx,0,1-c.w),y:clamp(c.y+dy,0,1-c.h)});return}
+  let l=c.x,t=c.y,r=c.x+c.w,b=c.y+c.h
+  if(d.handle.includes('w'))l=clamp(l+dx,0,r-.02)
+  if(d.handle.includes('e'))r=clamp(r+dx,l+.02,1)
+  if(d.handle.includes('n'))t=clamp(t+dy,0,b-.02)
+  if(d.handle.includes('s'))b=clamp(b+dy,t+.02,1)
+  if(ratio>0){const target=ratio*dimensions.h/dimensions.w,ww=r-l,hh=b-t;if(Math.abs(dx)>Math.abs(dy)){const nh=ww/target;if(d.handle.includes('n'))t=clamp(b-nh,0,b-.02);else b=clamp(t+nh,t+.02,1)}else{const nw=hh*target;if(d.handle.includes('w'))l=clamp(r-nw,0,r-.02);else r=clamp(l+nw,l+.02,1)}}
+  setCrop({x:l,y:t,w:r-l,h:b-t})
  }
- function endCrop(){if(!drawing)return;setDrawing(false);drag.current=null;setCrop(c=>c.w<.015||c.h<.015?fullCrop:c);setStatus('Drag inside the crop to move it. Drag an edge or corner to resize it.')}
- function nudgeCrop(e){
-  const delta={ArrowLeft:[-.003,0],ArrowRight:[.003,0],ArrowUp:[0,-.003],ArrowDown:[0,.003]}[e.key]
-  if(!delta||cut||busy)return
-  e.preventDefault();const step=e.shiftKey?3:1
-  setCrop(c=>({...c,x:Math.max(0,Math.min(1-c.w,c.x+delta[0]*step)),y:Math.max(0,Math.min(1-c.h,c.y+delta[1]*step))}))
- }
- async function croppedBlob(){
+ function endCrop(){if(!drawing)return;setDrawing(false);drag.current=null;setCrop(c=>c.w<.015||c.h<.015?initialCrop(ratio):c)}
+ function setCropRatio(v){const n=Number(v);setRatio(n);setCrop(initialCrop(n));setResult('')}
+ async function cropCanvas(maxSide=1800){
   const im=new Image();im.src=src;await new Promise((a,b)=>{im.onload=a;im.onerror=b})
-  const {x,y,w: cw,h: ch}=getSourceCrop(im.naturalWidth,im.naturalHeight)
-  const scale=Math.min(1,1280/Math.max(cw,ch)),outW=Math.max(1,Math.round(cw*scale)),outH=Math.max(1,Math.round(ch*scale))
-  const c=document.createElement('canvas');c.width=outW;c.height=outH;c.getContext('2d').drawImage(im,x,y,cw,ch,0,0,outW,outH)
-  setImageRatio(`${outW} / ${outH}`)
+  const x=Math.round(crop.x*im.naturalWidth),y=Math.round(crop.y*im.naturalHeight),cw=Math.max(1,Math.round(crop.w*im.naturalWidth)),ch=Math.max(1,Math.round(crop.h*im.naturalHeight))
+  const scale=Math.min(1,maxSide/Math.max(cw,ch)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(cw*scale));c.height=Math.max(1,Math.round(ch*scale))
+  const ctx=c.getContext('2d');ctx.filter=`brightness(${brightness}%) contrast(${contrast}%)`;ctx.drawImage(im,x,y,cw,ch,0,0,c.width,c.height)
   return new Promise(resolve=>c.toBlob(resolve,'image/png'))
  }
+ async function localRemove(blob){
+  const device=navigator.gpu?'gpu':'cpu'
+  return await removeBackground(blob,{model:'isnet_quint8',device,progress:(key,current,total)=>setStatus(`Preparing browser AI: ${Math.round(current/Math.max(total,1)*100)}%`)})
+ }
+ async function cloudRemove(blob){
+  const data=await new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result.split(',')[1]);fr.onerror=reject;fr.readAsDataURL(blob)})
+  const res=await fetch('/api/remove-background',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:data,mimeType:'image/png'})})
+  if(!res.ok){const err=await res.json().catch(()=>({error:'Cloud service failed'}));throw new Error(err.error||'Cloud service failed')}
+  return await res.blob()
+ }
  async function remove(){
-  if(!file)return;setBusy(true);setStatus('Preparing selected crop for AI…')
+  if(!file)return;setBusy(true);setStatus('Preparing your selected crop…')
   try{
-   const blobIn=await croppedBlob()
-   const device=typeof navigator!=='undefined'&&navigator.gpu?'gpu':'cpu'
-   const blob=await removeBackground(blobIn,{model:'isnet_quint8',device,progress:(key,current,total)=>setStatus(`Downloading AI files: ${Math.round(current/Math.max(total,1)*100)}% · first run only`)})
-   const url=URL.createObjectURL(blob);setCut(url);setCrop(fullCrop);setStatus('Background removed from selected crop.')
-  }catch(e){console.error(e);setStatus('Background removal failed. Check internet and try again.')}
+   const blobIn=await cropCanvas(1800);let blob
+   if(mode!=='local'&&cloudConfigured){
+    try{setStatus('Removing background with cloud AI…');blob=await cloudRemove(blobIn);setStatus('Cloud background removal complete.')}
+    catch(err){console.warn('Cloud removal failed; using browser AI',err);setStatus('Cloud unavailable. Switching to browser AI…');blob=await localRemove(blobIn)}
+   }else{if(mode!=='local')setStatus('Cloud API key not configured. Using browser AI…');blob=await localRemove(blobIn)}
+   if(cut)URL.revokeObjectURL(cut);setCut(URL.createObjectURL(blob));setCrop(full);setStatus('Background removed. Choose a background and prepare your photo.')
+  }catch(e){console.error(e);setStatus(`Background removal failed: ${e.message}`)}
   finally{setBusy(false)}
  }
  async function exportPhoto(){
   if(!src)return;setBusy(true)
   try{
-   const im=new Image();im.src=cut||src;await new Promise((a,b)=>{im.onload=a;im.onerror=b})
+   const im=new Image();im.src=cut||await new Promise(async resolve=>{const b=await cropCanvas(6000);resolve(URL.createObjectURL(b))});await new Promise((a,b)=>{im.onload=a;im.onerror=b})
    const ow=Math.max(1,Math.round(Number(w))),oh=Math.max(1,Math.round(Number(h))),c=canvas.current;c.width=ow;c.height=oh
    const ctx=c.getContext('2d',{alpha:true});if(bg!=='transparent'){ctx.fillStyle=bg;ctx.fillRect(0,0,ow,oh)}else ctx.clearRect(0,0,ow,oh)
-   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';const scale=Math.min(ow/im.naturalWidth,oh/im.naturalHeight),dw=im.naturalWidth*scale,dh=im.naturalHeight*scale,dx=(ow-dw)/2,dy=(oh-dh)/2;ctx.drawImage(im,0,0,im.naturalWidth,im.naturalHeight,dx,dy,dw,dh)
-   let q=quality/100,blob=await new Promise(r=>c.toBlob(r,format,q));const max=Number(limit)
-   if(max>0&&format!=='image/png')while(blob&&blob.size>max*1024&&q>.35){q=Math.max(.35,q-.05);blob=await new Promise(r=>c.toBlob(r,format,q))}
-   if(!blob)throw Error('Export failed');setResult(URL.createObjectURL(blob));setStatus(`Ready: ${ow} × ${oh}px · ${Math.round(blob.size/1024)} KB${max>0&&blob.size>max*1024?' · target size not reached':''}`)
+   const scale=Math.min(ow/im.naturalWidth,oh/im.naturalHeight),dw=im.naturalWidth*scale,dh=im.naturalHeight*scale
+   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(im,0,0,im.naturalWidth,im.naturalHeight,(ow-dw)/2,(oh-dh)/2,dw,dh)
+   let q=quality/100,blob=await new Promise(r=>c.toBlob(r,format,q)),max=Number(limit)
+   if(max>0&&format!=='image/png')while(blob&&blob.size>max*1024&&q>.25){q=Math.max(.25,q-.04);blob=await new Promise(r=>c.toBlob(r,format,q))}
+   if(!blob)throw Error('Export failed')
+   if(result)URL.revokeObjectURL(result);setResult(URL.createObjectURL(blob));setStatus(`Ready: ${ow} × ${oh}px · ${Math.round(blob.size/1024)} KB${max>0&&blob.size>max*1024?' · target size could not be reached':''}`)
   }catch(e){console.error(e);setStatus('Could not export this image.')}finally{setBusy(false)}
  }
  function download(){if(!result)return;const a=document.createElement('a');a.href=result;a.download=`righten-photo-${w}x${h}.${format==='image/png'?'png':format==='image/webp'?'webp':'jpg'}`;a.click()}
- function reset(){setFile(null);setSrc('');setCut('');setResult('');setStatus('');setCrop(fullCrop);if(input.current)input.current.value=''}
+ function reset(){if(src)URL.revokeObjectURL(src);if(cut)URL.revokeObjectURL(cut);if(result)URL.revokeObjectURL(result);srcRef.current='';setFile(null);setSrc('');setCut('');setResult('');setStatus('');setCrop(full);if(input.current)input.current.value=''}
+ const stageRatio=file?imageRatio:1
  return <main className="shell">
-  <header><a className="brand" href="#"><b>R</b> RIGHTEN <span>STUDIO</span></a><small><ShieldCheck size={14}/> PRIVATE · BROWSER-BASED</small></header>
-  <section className="hero"><label>PAN CARD PHOTO TOOL</label><h1>Perfect photo.<br/><em>Ready for PAN.</em></h1><p>Manually select the exact crop, remove the background, resize and download — all in your browser.</p></section>
+  <header><a className="brand" href="#"><b>R</b> RIGHTEN <span>STUDIO</span></a><small><ShieldCheck size={14}/> PHOTO EDITOR</small></header>
+  <section className="hero"><label>PAN CARD PHOTO TOOL</label><h1>Perfect photo.<br/><em>Ready for PAN.</em></h1><p>Crop precisely, remove the background, adjust and resize your photo.</p></section>
   <section className="workspace"><div className="heading"><div><h2>Photo workspace</h2><p>Upload the original camera photo for the sharpest result.</p></div>{file&&<button className="link" onClick={reset}><RotateCcw size={14}/> Start over</button>}</div>
    {!file?<button className="drop" onClick={()=>input.current?.click()} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();load(e.dataTransfer.files[0])}}><i><Upload size={25}/></i><strong>Choose a photo to upload</strong><span>or drag and drop it here</span><small>JPG, PNG or WebP</small><b>Browse photo</b></button>:
-   <div className="editor"><div><label className="section-label">01 / MANUAL CROP</label><div ref={stage} className={cut?'selection-stage locked':'selection-stage'} style={{aspectRatio:imageRatio}} onPointerDown={startCrop} onPointerMove={moveCrop} onPointerUp={endCrop} onPointerCancel={endCrop} onKeyDown={nudgeCrop} tabIndex={0}><img src={src}/>{!cut&&<div className="crop-selection" style={{left:`${crop.x*100}%`,top:`${crop.y*100}%`,width:`${crop.w*100}%`,height:`${crop.h*100}%`}}>{crop.w>.02&&<><span>Selected crop</span>{["nw","n","ne","e","se","s","sw","w"].map(k=><i key={k} data-handle={k} className={`crop-handle ${k}`}/>)}</>}</div>}{cut&&<img className="cut-preview" src={cut}/>}</div><p className="caption"><Crop size={14}/> {cut?'Background removed from crop':drawing?'Selecting…':'Drag across the photo with mouse or finger to select your crop'}</p><div className="crop-actions"><button className="link" onClick={()=>{setCrop(fullCrop);setCut('');setResult('');setStatus('Full photo selected.')}}><RotateCcw size={13}/> Reset selection</button><button className="link" onClick={()=>{setCrop(fullCrop);setResult('')}}>Use full photo</button></div><button className="primary" disabled={busy||!!cut} onClick={remove}>{busy?<LoaderCircle className="spin"/>:<WandSparkles size={17}/>} {cut?'Background removed':busy?'Processing…':'Remove background (Fast AI)'}</button>{cut&&<button className="link centered" onClick={()=>{setCut('');setCrop(fullCrop);setStatus('Select a new crop area.')}}>Crop again / use original</button>}<p className="hint">The full selected area is preserved. AI works on a resized copy (maximum 1280 px) to reduce processing time; the first model download may take longer.</p></div>
+   <div className="editor"><div><label className="section-label">01 / CROP & POSITION</label><div ref={stage} className={cut?'selection-stage locked':'selection-stage'} style={{aspectRatio:stageRatio, maxHeight:560}} onPointerDown={startCrop} onPointerMove={moveCrop} onPointerUp={endCrop} onPointerCancel={endCrop} tabIndex={0}><img className="source-preview" src={src}/>{!cut&&<div className="crop-selection" style={{left:`${crop.x*100}%`,top:`${crop.y*100}%`,width:`${crop.w*100}%`,height:`${crop.h*100}%`}}>{crop.w>.02&&<><span>Crop area</span>{['nw','n','ne','e','se','s','sw','w'].map(k=><i key={k} data-handle={k} className={`crop-handle ${k}`}/>)}</>}</div>}{cut&&<img className="cut-preview" src={cut}/>}</div><div className="crop-toolbar"><label>Crop ratio<select value={ratio} onChange={e=>setCropRatio(e.target.value)}>{ratios.map(([name,val])=><option key={name} value={val}>{name}</option>)}</select></label><button className="link" onClick={()=>setCrop(initialCrop(ratio))}><RotateCcw size={13}/> Reset crop</button></div><div className="adjustments"><label>Brightness <b>{brightness}%</b><input type="range" min="50" max="150" value={brightness} onChange={e=>setBrightness(+e.target.value)}/></label><label>Contrast <b>{contrast}%</b><input type="range" min="50" max="150" value={contrast} onChange={e=>setContrast(+e.target.value)}/></label></div><div className="crop-actions"><button className="link" onClick={()=>{setCrop(full);setCut('');setResult('')}}><RotateCcw size={13}/> Full photo</button><button className="link" onClick={()=>setZoom(z=>clamp(z+.1,1,2.5))}><ZoomIn size={14}/> Zoom preview</button><button className="link" onClick={()=>setZoom(z=>clamp(z-.1,1,2.5))}><ZoomOut size={14}/> Out</button></div><button className="primary" disabled={busy||!!cut} onClick={remove}>{busy?<LoaderCircle className="spin"/>:<WandSparkles size={17}/>} {cut?'Background removed':busy?'Processing…':'Remove background'}</button>{cut&&<button className="link centered" onClick={()=>{setCut('');setCrop(initialCrop(ratio));setStatus('Adjust crop and try again.')}}>Crop again / use original</button>}<p className="hint">Cloud AI is used when configured. If unavailable, the app automatically falls back to private browser-based AI.</p></div>
     <div className="settings"><section><label className="section-label">02 / BACKGROUND</label><div className="swatches">{colors.map(([n,v])=><button key={n} title={n} className={bg===v?'swatch active':'swatch'} style={{background:v==='transparent'?'conic-gradient(#ddd 25%,#fff 0 50%,#ddd 0 75%,#fff 0) 0 0/10px 10px':v}} onClick={()=>setBg(v)}>{bg===v&&<Check size={13}/>}</button>)}</div><div className="names">{colors.map(([n])=><small key={n}>{n}</small>)}</div></section>
-     <section><label className="section-label">03 / PHOTO SIZE</label><div className="presets">{presets.map(([n,pw,ph])=><button key={n} className={preset===n?'chosen':''} onClick={()=>{setPreset(n);if(n!=='Custom'){setW(pw);setH(ph)}}}><b>{n}</b><small>{pw} × {ph}px</small></button>)}</div><div className="fields"><label>Width (px)<input type="number" min="1" value={w} onChange={e=>{setW(e.target.value);setPreset('Custom')}}/></label><label>Height (px)<input type="number" min="1" value={h} onChange={e=>{setH(e.target.value);setPreset('Custom')}}/></label></div></section>
-     <section><label className="section-label">04 / FILE SETTINGS</label><div className="fields"><label>Format<select value={format} onChange={e=>setFormat(e.target.value)}><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></label><label>Quality<select value={quality} onChange={e=>setQuality(Number(e.target.value))}><option value="100">Maximum</option><option value="92">High</option><option value="80">Medium</option><option value="65">Small file</option></select></label></div><label className="target">Target file size (KB)<input type="number" min="1" placeholder="Optional, e.g. 50" value={limit} onChange={e=>setLimit(e.target.value)}/></label></section>
+     <section><label className="section-label">03 / PHOTO SIZE</label><div className="presets">{presets.map(([n,pw,ph])=><button key={n} className={preset===n?'chosen':''} onClick={()=>{setPreset(n);if(n!=='Custom'){setW(pw);setH(ph);setRatio(pw/ph);setCrop(initialCrop(pw/ph))}}}><b>{n}</b><small>{pw} × {ph}px</small></button>)}</div><div className="fields"><label>Width (px)<input type="number" min="1" value={w} onChange={e=>{setW(e.target.value);setPreset('Custom')}}/></label><label>Height (px)<input type="number" min="1" value={h} onChange={e=>{setH(e.target.value);setPreset('Custom')}}/></label></div><p className="hint">Select the matching crop ratio above to frame the photo without cutting off the head.</p></section>
+     <section><label className="section-label">04 / FILE SETTINGS</label><div className="fields"><label>Format<select value={format} onChange={e=>setFormat(e.target.value)}><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></label><label>Quality<select value={quality} onChange={e=>setQuality(+e.target.value)}><option value="100">Maximum</option><option value="95">High</option><option value="85">Medium</option><option value="70">Small file</option></select></label></div><label className="target">Target file size (KB)<input type="number" min="1" placeholder="Optional, e.g. 50" value={limit} onChange={e=>setLimit(e.target.value)}/></label></section>
      <button className="primary" disabled={busy||!Number(w)||!Number(h)} onClick={exportPhoto}>Resize & prepare photo</button>{result&&<button className="download" onClick={download}><Download size={17}/> Download photo</button>}</div></div>}
    <canvas ref={canvas} hidden/>{status&&<p className="status" role="status">{status}</p>}
-  </section><section className="steps"><div><b>01</b><strong>Manual crop</strong><small>Select the exact area.</small></div><div><b>02</b><strong>Remove background</strong><small>Lightweight AI model.</small></div><div><b>03</b><strong>Resize & download</strong><small>Prepare your photo.</small></div></section>
-  <footer>© {new Date().getFullYear()} RIGHTEN STUDIO <span><ShieldCheck size={13}/> Photos are processed in your browser.</span></footer>
+  </section><section className="steps"><div><b>01</b><strong>Crop & position</strong><small>Choose the framing and ratio.</small></div><div><b>02</b><strong>Remove background</strong><small>Cloud AI or browser fallback.</small></div><div><b>03</b><strong>Resize & download</strong><small>Set pixels and file size.</small></div></section>
+  <footer>© {new Date().getFullYear()} RIGHTEN STUDIO <span><ShieldCheck size={13}/> Browser AI keeps images on your device.</span></footer>
   <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e=>load(e.target.files[0])}/>
  </main>
 }
