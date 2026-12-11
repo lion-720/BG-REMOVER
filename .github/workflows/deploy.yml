@@ -18,23 +18,26 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
+      - name: Download repository source
+        run: |
+          curl -fL "https://codeload.github.com/lion-720/BG-REMOVER/zip/refs/heads/main" -o source.zip
+          unzip -q source.zip
+          mkdir app
+          cp -a BG-REMOVER-main/. app/
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install dependencies
+        working-directory: app
         run: npm install
       - name: Build website
+        working-directory: app
         run: npm run build
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./dist
+          path: ./app/dist
 
   deploy:
     environment:
