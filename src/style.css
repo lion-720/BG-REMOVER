@@ -23,3 +23,8 @@
 .manual-eraser label{display:grid;grid-template-columns:1fr auto;gap:7px;color:#718078;font-size:10px}
 .manual-eraser label input{grid-column:1/-1;width:100%;accent-color:#1b4936}
 .manual-eraser .secondary{align-self:flex-start}
+
+.brush-tools{display:flex;gap:8px;flex-wrap:wrap}
+.brush-tools>button{flex:1;min-width:125px;border:1px solid #b9cdbd;background:#fff;color:#28523a;border-radius:6px;padding:9px 12px;font:600 11px 'DM Sans';cursor:pointer}
+.brush-tools>button.selected{background:#1b4936;color:#fff;border-color:#1b4936}
+.brush-tools>button.restore-selected{background:#2864a3;border-color:#2864a3;color:#fff}
