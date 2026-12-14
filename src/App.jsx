@@ -121,7 +121,7 @@ export default function App(){
    }return blob;
   }
   if(mime==='image/jpeg'){
-   if(bytes[2]===255&&bytes[3]===224&&bytes[6]===74&&bytes[7]===70&&bytes[8]===73&&bytes[9]===70){bytes[12]=1;bytes[13]=1;bytes[14]=44;bytes[15]=1;bytes[16]=44;return new Blob([bytes],{type:mime})}
+   if(bytes[2]===255&&bytes[3]===224&&bytes[6]===74&&bytes[7]===70&&bytes[8]===73&&bytes[9]===70){bytes[11]=1;bytes[12]=1;bytes[13]=44;bytes[14]=1;bytes[15]=44;return new Blob([bytes],{type:mime})}
    const app0=new Uint8Array([255,224,0,16,74,70,73,70,0,1,1,1,1,44,1,44,0,0]),out=new Uint8Array(bytes.length+app0.length);out.set(bytes.subarray(0,2));out.set(app0,2);out.set(bytes.subarray(2),20);return new Blob([out],{type:mime});
   }return blob;
  }
