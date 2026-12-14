@@ -28,3 +28,7 @@
 .brush-tools>button{flex:1;min-width:125px;border:1px solid #b9cdbd;background:#fff;color:#28523a;border-radius:6px;padding:9px 12px;font:600 11px 'DM Sans';cursor:pointer}
 .brush-tools>button.selected{background:#1b4936;color:#fff;border-color:#1b4936}
 .brush-tools>button.restore-selected{background:#2864a3;border-color:#2864a3;color:#fff}
+
+.dpi-setting{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px;background:#f5f9f5;border:1px solid #e0e9e1;border-radius:7px;margin-bottom:10px}
+.dpi-setting b{font-size:10px;color:#60796a}.dpi-setting strong{font-size:11px;color:#1b4936;background:#e6f0e8;padding:4px 8px;border-radius:5px}.dpi-setting small{flex-basis:100%;font-size:9px;color:#87948c;line-height:1.5}
+.swatches{flex-wrap:wrap}.names{flex-wrap:wrap;row-gap:5px}.names small{width:auto;min-width:43px}
